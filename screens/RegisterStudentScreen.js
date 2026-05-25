@@ -11,6 +11,7 @@ import {
   Platform,
 } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
+import { montarPayloadQrAluno } from '../utils/qr';
 
 function gerarIdUnico() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -52,15 +53,6 @@ function dataNascimentoValida(dataStr) {
     data.getMonth() === mes - 1 &&
     data.getDate() === dia
   );
-}
-
-function montarPayloadQr(aluno) {
-  return JSON.stringify({
-    tipo: 'gabaritei-aluno',
-    id: aluno.id,
-    matricula: aluno.matricula,
-    nome: aluno.nome,
-  });
 }
 
 export default function RegisterStudentScreen({ onBack, onSave }) {
@@ -112,7 +104,7 @@ export default function RegisterStudentScreen({ onBack, onSave }) {
       qrCode: null,
       cadastradoEm: new Date().toISOString(),
     };
-    aluno.qrCode = montarPayloadQr(aluno);
+    aluno.qrCode = montarPayloadQrAluno(aluno);
 
     onSave?.(aluno);
     setAlunoCadastrado(aluno);

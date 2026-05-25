@@ -8,6 +8,7 @@ import {
   ScrollView,
   Alert,
 } from 'react-native';
+import { ANOS_ESCOLARES } from '../constants/escola';
 
 const ALTERNATIVAS = ['A', 'B', 'C', 'D', 'E'];
 const MIN_QUESTOES = 1;
@@ -35,14 +36,23 @@ function agruparPorMateria(questoes) {
   }));
 }
 
-export default function CreateGabaritoScreen({ onBack, onSave }) {
+export default function CreateGabaritoScreen({ turmas = [], onBack, onSave }) {
   const [titulo, setTitulo] = useState('');
   const [numQuestoes, setNumQuestoes] = useState(10);
   const [materias, setMaterias] = useState(['Matemática', 'Português']);
   const [novaMateria, setNovaMateria] = useState('');
+  const [vinculoTipo, setVinculoTipo] = useState('turma');
+  const [turmaId, setTurmaId] = useState(turmas[0]?.id ?? null);
+  const [anoEscolar, setAnoEscolar] = useState(ANOS_ESCOLARES[4]);
   const [questoes, setQuestoes] = useState(() =>
     criarQuestoes(10, 'Matemática'),
   );
+
+  useEffect(() => {
+    if (vinculoTipo === 'turma' && turmas.length > 0 && !turmaId) {
+      setTurmaId(turmas[0].id);
+    }
+  }, [turmas, vinculoTipo, turmaId]);
 
   const materiaPadrao = materias[0] ?? 'Geral';
 
@@ -124,11 +134,27 @@ export default function CreateGabaritoScreen({ onBack, onSave }) {
       );
       return;
     }
+    if (vinculoTipo === 'turma') {
+      if (turmas.length === 0) {
+        Alert.alert(
+          'Turma obrigatória',
+          'Crie uma turma em "Personalizar turmas" ou escolha vincular apenas pelo ano escolar.',
+        );
+        return;
+      }
+      if (!turmaId) {
+        Alert.alert('Turma obrigatória', 'Selecione a turma deste gabarito.');
+        return;
+      }
+    }
     onSave?.({
       titulo: titulo.trim(),
       questoes: questoes.length,
       materias,
       detalhes: questoes,
+      vinculoTipo,
+      turmaId: vinculoTipo === 'turma' ? turmaId : null,
+      anoEscolar: vinculoTipo === 'ano' ? anoEscolar : null,
     });
   };
 
@@ -155,6 +181,117 @@ export default function CreateGabaritoScreen({ onBack, onSave }) {
           value={titulo}
           onChangeText={setTitulo}
         />
+
+        <Text style={styles.sectionTitle}>Vínculo do gabarito</Text>
+        <Text style={styles.hint}>
+          Escolha se o gabarito será usado por uma turma específica ou por um
+          ano escolar inteiro.
+        </Text>
+        <View style={styles.vinculoToggle}>
+          <TouchableOpacity
+            style={[
+              styles.vinculoOption,
+              vinculoTipo === 'turma' && styles.vinculoOptionActive,
+            ]}
+            onPress={() => setVinculoTipo('turma')}
+          >
+            <Text
+              style={[
+                styles.vinculoOptionText,
+                vinculoTipo === 'turma' && styles.vinculoOptionTextActive,
+              ]}
+            >
+              Turma específica
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.vinculoOption,
+              vinculoTipo === 'ano' && styles.vinculoOptionActive,
+            ]}
+            onPress={() => setVinculoTipo('ano')}
+          >
+            <Text
+              style={[
+                styles.vinculoOptionText,
+                vinculoTipo === 'ano' && styles.vinculoOptionTextActive,
+              ]}
+            >
+              Ano escolar
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {vinculoTipo === 'turma' ? (
+          <>
+            {turmas.length === 0 ? (
+              <Text style={styles.aviso}>
+                Nenhuma turma cadastrada. Crie turmas em "Personalizar turmas"
+                ou use a opção "Ano escolar".
+              </Text>
+            ) : (
+              <View style={styles.turmaSelectList}>
+                {turmas.map((turma) => {
+                  const ativa = turmaId === turma.id;
+                  return (
+                    <TouchableOpacity
+                      key={turma.id}
+                      style={[
+                        styles.turmaSelectCard,
+                        ativa && styles.turmaSelectCardActive,
+                      ]}
+                      onPress={() => setTurmaId(turma.id)}
+                    >
+                      <Text
+                        style={[
+                          styles.turmaSelectNome,
+                          ativa && styles.turmaSelectNomeActive,
+                        ]}
+                      >
+                        {turma.nome}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.turmaSelectAno,
+                          ativa && styles.turmaSelectAnoActive,
+                        ]}
+                      >
+                        {turma.anoEscolar}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+          </>
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.anoScroll}
+            contentContainerStyle={styles.anoScrollContent}
+          >
+            {ANOS_ESCOLARES.map((ano) => {
+              const ativo = anoEscolar === ano;
+              return (
+                <TouchableOpacity
+                  key={ano}
+                  style={[styles.anoChip, ativo && styles.anoChipActive]}
+                  onPress={() => setAnoEscolar(ano)}
+                >
+                  <Text
+                    style={[
+                      styles.anoChipText,
+                      ativo && styles.anoChipTextActive,
+                    ]}
+                  >
+                    {ano}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
 
         <Text style={styles.label}>Número de questões</Text>
         <View style={styles.counterRow}>
@@ -586,6 +723,101 @@ const styles = StyleSheet.create({
   saveButtonText: {
     color: '#fff',
     fontSize: 16,
+    fontWeight: '600',
+  },
+  vinculoToggle: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 16,
+  },
+  vinculoOption: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#fff',
+    alignItems: 'center',
+  },
+  vinculoOptionActive: {
+    backgroundColor: '#1e40af',
+    borderColor: '#1e40af',
+  },
+  vinculoOptionText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  vinculoOptionTextActive: {
+    color: '#fff',
+  },
+  turmaSelectList: {
+    gap: 8,
+    marginBottom: 20,
+  },
+  turmaSelectCard: {
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  turmaSelectCardActive: {
+    borderColor: '#1e40af',
+    backgroundColor: '#eff6ff',
+  },
+  turmaSelectNome: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#0f172a',
+  },
+  turmaSelectNomeActive: {
+    color: '#1e40af',
+  },
+  turmaSelectAno: {
+    fontSize: 13,
+    color: '#64748b',
+    marginTop: 2,
+  },
+  turmaSelectAnoActive: {
+    color: '#3b82f6',
+  },
+  aviso: {
+    fontSize: 13,
+    color: '#b45309',
+    backgroundColor: '#fffbeb',
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 16,
+    lineHeight: 18,
+  },
+  anoScroll: {
+    marginBottom: 20,
+    maxHeight: 44,
+  },
+  anoScrollContent: {
+    gap: 8,
+    paddingRight: 8,
+  },
+  anoChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#fff',
+  },
+  anoChipActive: {
+    backgroundColor: '#1e40af',
+    borderColor: '#1e40af',
+  },
+  anoChipText: {
+    fontSize: 13,
+    color: '#475569',
+    fontWeight: '500',
+  },
+  anoChipTextActive: {
+    color: '#fff',
     fontWeight: '600',
   },
 });

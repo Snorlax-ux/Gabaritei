@@ -1,0 +1,15 @@
+export const ANOS_ESCOLARES = [
+  'Educação Infantil',
+  '1º ano',
+  '2º ano',
+  '3º ano',
+  '4º ano',
+  '5º ano',
+  '6º ano',
+  '7º ano',
+  '8º ano',
+  '9º ano',
+  '1º ano EM',
+  '2º ano EM',
+  '3º ano EM',
+];

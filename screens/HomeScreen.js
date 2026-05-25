@@ -14,6 +14,16 @@ const MENU_ITEMS = [
     icon: '📝',
   },
   {
+    id: 'gerar',
+    title: 'Gerar gabaritos',
+    description: 'PDF com QR único por aluno',
+    getDescription: (folhas) =>
+      folhas > 0
+        ? `${folhas} folha(s) com QR gerada(s)`
+        : 'PDF com QR único por aluno',
+    icon: '📄',
+  },
+  {
     id: 'escanear',
     title: 'Escanear gabarito',
     description: 'Leia e corrija provas dos alunos',
@@ -29,11 +39,41 @@ const MENU_ITEMS = [
         : 'Adicione alunos à sua turma',
     icon: '👤',
   },
+  {
+    id: 'turmas',
+    title: 'Personalizar turmas',
+    description: 'Organize alunos em turmas',
+    getDescription: (total) =>
+      total > 0
+        ? `${total} turma${total === 1 ? '' : 's'} cadastrada${total === 1 ? '' : 's'}`
+        : 'Organize alunos em turmas',
+    icon: '🏫',
+  },
+  {
+    id: 'forms',
+    title: 'Google Forms',
+    description: 'Enviar notas para planilha',
+    icon: '📊',
+  },
 ];
+
+function rotuloVinculo(gabarito, turmas) {
+  if (gabarito.vinculoTipo === 'turma' && gabarito.turmaId) {
+    const turma = turmas.find((t) => t.id === gabarito.turmaId);
+    return turma ? turma.nome : null;
+  }
+  if (gabarito.vinculoTipo === 'ano' && gabarito.anoEscolar) {
+    return gabarito.anoEscolar;
+  }
+  return null;
+}
 
 export default function HomeScreen({
   gabaritos = [],
   totalAlunos = 0,
+  totalTurmas = 0,
+  totalFolhasGeradas = 0,
+  turmas = [],
   onAction,
   onLogout,
 }) {
@@ -66,7 +106,13 @@ export default function HomeScreen({
               <Text style={styles.menuTitle}>{item.title}</Text>
               <Text style={styles.menuDescription}>
                 {item.getDescription
-                  ? item.getDescription(totalAlunos)
+                  ? item.getDescription(
+                      item.id === 'turmas'
+                        ? totalTurmas
+                        : item.id === 'gerar'
+                          ? totalFolhasGeradas
+                          : totalAlunos,
+                    )
                   : item.description}
               </Text>
             </View>
@@ -86,12 +132,15 @@ export default function HomeScreen({
         </View>
       ) : (
         <View style={styles.gabaritoList}>
-          {gabaritos.map((gabarito) => (
+          {gabaritos.map((gabarito) => {
+            const vinculo = rotuloVinculo(gabarito, turmas);
+            return (
             <View key={gabarito.id} style={styles.gabaritoCard}>
               <View style={styles.gabaritoInfo}>
                 <Text style={styles.gabaritoTitle}>{gabarito.titulo}</Text>
                 <Text style={styles.gabaritoMeta}>
                   {gabarito.questoes} questões · {gabarito.data}
+                  {vinculo ? ` · ${vinculo}` : ''}
                 </Text>
               </View>
               <View style={styles.gabaritoBadge}>
@@ -100,7 +149,8 @@ export default function HomeScreen({
                 </Text>
               </View>
             </View>
-          ))}
+            );
+          })}
         </View>
       )}
     </ScrollView>

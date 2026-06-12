@@ -7,8 +7,14 @@ import {
   StyleSheet,
   ScrollView,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
 import { ANOS_ESCOLARES } from '../constants/escola';
+import { alunosParaGabarito } from '../utils/alunosTurma';
+import { gerarFolhasGabarito } from '../utils/folhas';
+import { htmlGabaritoCompleto } from '../utils/pdfHtml';
 
 const ALTERNATIVAS = ['A', 'B', 'C', 'D', 'E'];
 const MIN_QUESTOES = 1;
@@ -36,7 +42,35 @@ function agruparPorMateria(questoes) {
   }));
 }
 
-export default function CreateGabaritoScreen({ turmas = [], onBack, onSave }) {
+function rotuloVinculo(gabarito, turmas) {
+  if (gabarito.vinculoTipo === 'turma' && gabarito.turmaId) {
+    const turma = turmas.find((t) => t.id === gabarito.turmaId);
+    return turma ? turma.nome : 'Turma';
+  }
+  if (gabarito.vinculoTipo === 'ano' && gabarito.anoEscolar) {
+    return gabarito.anoEscolar;
+  }
+  return 'Sem vínculo';
+}
+
+export default function CreateGabaritoScreen({
+  gabaritos = [],
+  alunos = [],
+  turmas = [],
+  onBack,
+  onSave,
+  onGerarFolhas,
+  onPreviewFolha,
+}) {
+  const [view, setView] = useState('lista');
+  const [gabaritoId, setGabaritoId] = useState(gabaritos[0]?.id ?? null);
+  const [exportando, setExportando] = useState(false);
+  useEffect(() => {
+    if (gabaritos.length > 0 && !gabaritos.some((g) => g.id === gabaritoId)) {
+      setGabaritoId(gabaritos[0].id);
+    }
+  }, [gabaritos, gabaritoId]);
+
   const [titulo, setTitulo] = useState('');
   const [numQuestoes, setNumQuestoes] = useState(10);
   const [materias, setMaterias] = useState(['Matemática', 'Português']);
@@ -77,6 +111,60 @@ export default function CreateGabaritoScreen({ turmas = [], onBack, onSave }) {
   }, [numQuestoes, materiaPadrao]);
 
   const grupos = useMemo(() => agruparPorMateria(questoes), [questoes]);
+
+  const gabaritoSelecionado = gabaritos.find((g) => g.id === gabaritoId);
+  const alunosGabarito = useMemo(
+    () =>
+      gabaritoSelecionado
+        ? alunosParaGabarito(gabaritoSelecionado, alunos, turmas)
+        : [],
+    [gabaritoSelecionado, alunos, turmas],
+  );
+  const folhas = gabaritoSelecionado?.folhas ?? [];
+  const turmaNome = gabaritoSelecionado
+    ? rotuloVinculo(gabaritoSelecionado, turmas)
+    : '';
+
+  const handleGerarFolhas = () => {
+    if (!gabaritoSelecionado) return;
+    if (alunosGabarito.length === 0) {
+      Alert.alert(
+        'Sem alunos',
+        'Cadastre alunos na turma/ano deste gabarito em "Personalizar turmas" antes de gerar.',
+      );
+      return;
+    }
+    const novasFolhas = gerarFolhasGabarito(gabaritoSelecionado, alunosGabarito);
+    onGerarFolhas?.(gabaritoSelecionado.id, novasFolhas);
+    Alert.alert(
+      'Folhas geradas',
+      `${novasFolhas.length} gabarito(s) com QR Code único foram criados.`,
+    );
+  };
+
+  const handleExportarTodosPdf = async () => {
+    if (!gabaritoSelecionado || folhas.length === 0) {
+      Alert.alert('Gere as folhas', 'Clique em "Gerar gabaritos" primeiro.');
+      return;
+    }
+    setExportando(true);
+    try {
+      const html = htmlGabaritoCompleto(gabaritoSelecionado, folhas, turmaNome);
+      const { uri } = await Print.printToFileAsync({ html });
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'application/pdf',
+          dialogTitle: `Gabaritos - ${gabaritoSelecionado.titulo}`,
+        });
+      } else {
+        Alert.alert('PDF gerado', uri);
+      }
+    } catch (e) {
+      Alert.alert('Erro', e.message || 'Não foi possível gerar o PDF.');
+    } finally {
+      setExportando(false);
+    }
+  };
 
   const alterarNumQuestoes = (delta) => {
     setNumQuestoes((n) =>
@@ -156,12 +244,149 @@ export default function CreateGabaritoScreen({ turmas = [], onBack, onSave }) {
       turmaId: vinculoTipo === 'turma' ? turmaId : null,
       anoEscolar: vinculoTipo === 'ano' ? anoEscolar : null,
     });
+    setView('lista');
   };
+
+  if (view === 'lista') {
+    return (
+      <View style={styles.flex}>
+        <View style={styles.topBar}>
+          <TouchableOpacity onPress={onBack} style={styles.backButton}>
+            <Text style={styles.backText}>‹ Voltar</Text>
+          </TouchableOpacity>
+          <Text style={styles.topTitle}>Gabaritos</Text>
+          <View style={styles.topSpacer} />
+        </View>
+
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+        >
+          <TouchableOpacity
+            style={styles.criarNovoBtn}
+            onPress={() => setView('criar')}
+          >
+            <Text style={styles.criarNovoBtnText}>+ Criar novo gabarito</Text>
+          </TouchableOpacity>
+
+          {gabaritos.length === 0 ? (
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyText}>
+                Nenhum gabarito criado. Toque em "+ Criar novo gabarito" para
+                começar.
+              </Text>
+            </View>
+          ) : (
+            <>
+              <Text style={styles.label}>Selecione o gabarito</Text>
+              <View style={styles.gabaritoList}>
+                {gabaritos.map((g) => {
+                  const ativo = g.id === gabaritoId;
+                  return (
+                    <TouchableOpacity
+                      key={g.id}
+                      style={[
+                        styles.gabaritoCard,
+                        ativo && styles.gabaritoCardActive,
+                      ]}
+                      onPress={() => setGabaritoId(g.id)}
+                    >
+                      <Text
+                        style={[
+                          styles.gabaritoTitle,
+                          ativo && styles.gabaritoTitleActive,
+                        ]}
+                      >
+                        {g.titulo}
+                      </Text>
+                      <Text style={styles.gabaritoMeta}>
+                        {g.questoes} questões · {rotuloVinculo(g, turmas)}
+                      </Text>
+                      <Text style={styles.folhasCount}>
+                        {(g.folhas ?? []).length} folha(s) gerada(s)
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {gabaritoSelecionado && (
+                <View style={styles.statsCard}>
+                  <Text style={styles.statsTitle}>Alunos elegíveis</Text>
+                  <Text style={styles.statsValue}>{alunosGabarito.length}</Text>
+                  <Text style={styles.statsHint}>
+                    Alunos na turma/ano vinculado a este gabarito
+                  </Text>
+                </View>
+              )}
+
+              <TouchableOpacity
+                style={styles.gerarBtn}
+                onPress={handleGerarFolhas}
+              >
+                <Text style={styles.gerarBtnText}>Gerar gabaritos</Text>
+              </TouchableOpacity>
+
+              {folhas.length > 0 && (
+                <>
+                  <Text style={styles.sectionTitle}>
+                    Folhas geradas ({folhas.length})
+                  </Text>
+                  {folhas.map((folha, idx) => (
+                    <TouchableOpacity
+                      key={folha.id}
+                      style={styles.folhaRow}
+                      onPress={() =>
+                        onPreviewFolha?.(
+                          gabaritoSelecionado,
+                          folha,
+                          idx,
+                          folhas.length,
+                        )
+                      }
+                    >
+                      <View>
+                        <Text style={styles.folhaNome}>{folha.alunoNome}</Text>
+                        <Text style={styles.folhaMeta}>
+                          Mat. {folha.matricula}
+                        </Text>
+                      </View>
+                      <Text style={styles.folhaAction}>Ver PDF ›</Text>
+                    </TouchableOpacity>
+                  ))}
+
+                  <TouchableOpacity
+                    style={[
+                      styles.exportAllBtn,
+                      exportando && styles.exportAllBtnDisabled,
+                    ]}
+                    onPress={handleExportarTodosPdf}
+                    disabled={exportando}
+                  >
+                    {exportando ? (
+                      <ActivityIndicator color="#fff" />
+                    ) : (
+                      <Text style={styles.exportAllText}>
+                        Exportar PDF de todos os alunos
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                </>
+              )}
+            </>
+          )}
+        </ScrollView>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.flex}>
       <View style={styles.topBar}>
-        <TouchableOpacity onPress={onBack} style={styles.backButton}>
+        <TouchableOpacity
+          onPress={() => setView('lista')}
+          style={styles.backButton}
+        >
           <Text style={styles.backText}>‹ Voltar</Text>
         </TouchableOpacity>
         <Text style={styles.topTitle}>Criar gabarito</Text>
@@ -820,4 +1045,99 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '600',
   },
+  criarNovoBtn: {
+    backgroundColor: '#1e40af',
+    borderRadius: 10,
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  criarNovoBtnText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  emptyBox: {
+    backgroundColor: '#fff',
+    padding: 24,
+    borderRadius: 10,
+    borderStyle: 'dashed',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  emptyText: {
+    fontSize: 14,
+    color: '#64748b',
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  gabaritoList: { gap: 8, marginBottom: 16 },
+  gabaritoCard: {
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  gabaritoCardActive: {
+    borderColor: '#1e40af',
+    backgroundColor: '#eff6ff',
+  },
+  gabaritoTitle: { fontSize: 15, fontWeight: '600', color: '#0f172a' },
+  gabaritoTitleActive: { color: '#1e40af' },
+  gabaritoMeta: { fontSize: 13, color: '#64748b', marginTop: 4 },
+  folhasCount: {
+    fontSize: 12,
+    color: '#1e40af',
+    marginTop: 6,
+    fontWeight: '500',
+  },
+  statsCard: {
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+  },
+  statsTitle: { fontSize: 13, color: '#64748b' },
+  statsValue: {
+    fontSize: 36,
+    fontWeight: '700',
+    color: '#1e40af',
+    marginVertical: 4,
+  },
+  statsHint: { fontSize: 12, color: '#94a3b8', textAlign: 'center' },
+  gerarBtn: {
+    backgroundColor: '#16a34a',
+    borderRadius: 10,
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  gerarBtnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  folhaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    padding: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 8,
+  },
+  folhaNome: { fontSize: 15, fontWeight: '600', color: '#0f172a' },
+  folhaMeta: { fontSize: 12, color: '#64748b', marginTop: 2 },
+  folhaAction: { fontSize: 14, color: '#1e40af', fontWeight: '600' },
+  exportAllBtn: {
+    backgroundColor: '#1e40af',
+    borderRadius: 10,
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  exportAllBtnDisabled: { opacity: 0.7 },
+  exportAllText: { color: '#fff', fontSize: 16, fontWeight: '600' },
 });

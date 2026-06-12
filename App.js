@@ -10,7 +10,6 @@ import RegisterStudentScreen from './screens/RegisterStudentScreen';
 import SelectGabaritoScanScreen from './screens/SelectGabaritoScanScreen';
 import ScanGabaritoScreen from './screens/ScanGabaritoScreen';
 import ManageTurmasScreen from './screens/ManageTurmasScreen';
-import GenerateGabaritoScreen from './screens/GenerateGabaritoScreen';
 import GabaritoPdfPreviewScreen from './screens/GabaritoPdfPreviewScreen';
 import StudentsListScreen from './screens/StudentsListScreen';
 import StudentDetailScreen from './screens/StudentDetailScreen';
@@ -18,6 +17,7 @@ import GoogleFormsConfigScreen from './screens/GoogleFormsConfigScreen';
 
 import { gerarFolhasGabarito } from './utils/folhas';
 import { alunosParaGabarito } from './utils/alunosTurma';
+import { montarPayloadQrAluno } from './utils/qr';
 import {
   enviarParaGoogleForms,
   montarPayloadEnvio,
@@ -147,7 +147,14 @@ export default function App() {
     (async () => {
       const dados = await carregarDados();
       if (dados.gabaritos) setGabaritos(dados.gabaritos);
-      if (dados.alunos) setAlunos(dados.alunos);
+      if (dados.alunos) {
+        setAlunos(
+          dados.alunos.map((a) => ({
+            ...a,
+            qrCode: a.qrCode || montarPayloadQrAluno(a),
+          })),
+        );
+      }
       if (dados.turmas) setTurmas(dados.turmas);
       if (dados.resultados?.length) setResultados(dados.resultados);
       setGoogleFormsUrl(dados.googleFormsUrl || '');
@@ -171,11 +178,6 @@ export default function App() {
     if (!carregando) salvarResultados(resultados);
   }, [resultados, carregando]);
 
-  const totalFolhasGeradas = gabaritos.reduce(
-    (s, g) => s + (g.folhas?.length ?? 0),
-    0,
-  );
-
   const handleLogin = () => setScreen('home');
   const handleRegister = () => setScreen('home');
 
@@ -189,7 +191,6 @@ export default function App() {
   const handleHomeAction = (actionId) => {
     const routes = {
       criar: 'criar-gabarito',
-      gerar: 'gerar-gabarito',
       escanear: 'selecionar-gabarito-scan',
       aluno: 'lista-alunos',
       turmas: 'personalizar-turmas',
@@ -220,7 +221,7 @@ export default function App() {
     }
 
     setGabaritos((prev) => [novoGabarito, ...prev]);
-    setScreen('home');
+    setScreen('criar-gabarito');
 
     const msgFolhas =
       novoGabarito.folhas.length > 0
@@ -231,7 +232,12 @@ export default function App() {
   };
 
   const handleSaveAluno = (aluno) => {
-    setAlunos((prev) => [{ ...aluno, turmaIds: aluno.turmaIds ?? [] }, ...prev]);
+    const alunoComQr = {
+      ...aluno,
+      turmaIds: aluno.turmaIds ?? [],
+      qrCode: aluno.qrCode || montarPayloadQrAluno(aluno),
+    };
+    setAlunos((prev) => [alunoComQr, ...prev]);
   };
 
   const handleSaveTurma = ({ nome, anoEscolar }) => {
@@ -355,24 +361,17 @@ export default function App() {
           turmas={turmas}
           totalAlunos={alunos.length}
           totalTurmas={turmas.length}
-          totalFolhasGeradas={totalFolhasGeradas}
           onAction={handleHomeAction}
           onLogout={handleLogout}
         />
       )}
       {screen === 'criar-gabarito' && (
         <CreateGabaritoScreen
-          turmas={turmas}
-          onBack={() => setScreen('home')}
-          onSave={handleSaveGabarito}
-        />
-      )}
-      {screen === 'gerar-gabarito' && (
-        <GenerateGabaritoScreen
           gabaritos={gabaritos}
           alunos={alunos}
           turmas={turmas}
           onBack={() => setScreen('home')}
+          onSave={handleSaveGabarito}
           onGerarFolhas={handleGerarFolhas}
           onPreviewFolha={(gabarito, folha, indice, total) => {
             setPreviewCtx({
@@ -393,7 +392,7 @@ export default function App() {
           turmaNome={previewCtx.turmaNome}
           indice={previewCtx.indice}
           total={previewCtx.total}
-          onBack={() => setScreen('gerar-gabarito')}
+          onBack={() => setScreen('criar-gabarito')}
           onAnterior={() => {
             const g = gabaritos.find((x) => x.id === previewCtx.gabarito.id);
             const folhas = g?.folhas ?? [];

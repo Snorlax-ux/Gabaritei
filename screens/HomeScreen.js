@@ -9,19 +9,13 @@ import {
 const MENU_ITEMS = [
   {
     id: 'criar',
-    title: 'Criar gabarito',
-    description: 'Monte um novo gabarito de prova',
+    title: 'Criar gabaritos',
+    description: 'Monte gabaritos e gere PDFs com QR',
+    getDescription: (total) =>
+      total > 0
+        ? `${total} gabarito${total === 1 ? '' : 's'} cadastrado${total === 1 ? '' : 's'}`
+        : 'Monte gabaritos e gere PDFs com QR',
     icon: '📝',
-  },
-  {
-    id: 'gerar',
-    title: 'Gerar gabaritos',
-    description: 'PDF com QR único por aluno',
-    getDescription: (folhas) =>
-      folhas > 0
-        ? `${folhas} folha(s) com QR gerada(s)`
-        : 'PDF com QR único por aluno',
-    icon: '📄',
   },
   {
     id: 'escanear',
@@ -72,7 +66,6 @@ export default function HomeScreen({
   gabaritos = [],
   totalAlunos = 0,
   totalTurmas = 0,
-  totalFolhasGeradas = 0,
   turmas = [],
   onAction,
   onLogout,
@@ -109,8 +102,8 @@ export default function HomeScreen({
                   ? item.getDescription(
                       item.id === 'turmas'
                         ? totalTurmas
-                        : item.id === 'gerar'
-                          ? totalFolhasGeradas
+                        : item.id === 'criar'
+                          ? gabaritos.length
                           : totalAlunos,
                     )
                   : item.description}
@@ -127,7 +120,7 @@ export default function HomeScreen({
           <Text style={styles.emptyIcon}>📋</Text>
           <Text style={styles.emptyTitle}>Nenhum gabarito criado</Text>
           <Text style={styles.emptyText}>
-            Use "Criar gabarito" para começar a montar suas provas.
+            Use "Criar gabaritos" para começar a montar suas provas.
           </Text>
         </View>
       ) : (
